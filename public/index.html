@@ -9,7 +9,6 @@
   <style>
     :root {
       --glass-bg: rgba(15, 20, 32, 0.56);
-      --glass-strong: rgba(12, 16, 26, 0.72);
       --glass-border: rgba(255, 255, 255, 0.16);
       --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 16px 38px rgba(0, 0, 0, 0.45);
       --text: #f8fafc;
@@ -31,7 +30,6 @@
       overflow-x: hidden;
     }
 
-    /* Full-Screen Profile Wallpaper + Water-Drop Ambient Layer */
     #wallpaperLayer {
       position: fixed;
       inset: 0;
@@ -57,7 +55,6 @@
 
     .hidden { display: none !important; }
 
-    /* iOS Water-Drop Glass Surface */
     .glass {
       background: var(--glass-bg);
       border: 1px solid var(--glass-border);
@@ -122,7 +119,7 @@
     button.pill-btn {
       border-radius: 999px;
       padding: 8px 14px;
-      font-size: 0.85rem;
+      font-size: 0.84rem;
     }
     button.pill-btn.active {
       background: rgba(255, 255, 255, 0.24);
@@ -132,9 +129,8 @@
     .msg { font-size: 0.86rem; color: #7dd3fc; min-height: 20px; margin-top: 8px; }
     .err { color: #fda4af; }
 
-    .container { max-width: 1020px; margin: 0 auto; }
+    .container { max-width: 1040px; margin: 0 auto; }
 
-    /* Dynamic Island Style Top Bar */
     .topbar {
       display: flex;
       flex-wrap: wrap;
@@ -159,16 +155,15 @@
       background: rgba(255, 255, 255, 0.14);
     }
 
-    /* KPI Droplet Cards */
     .stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
       gap: 12px;
       margin-bottom: 16px;
     }
-    .stat-drop { padding: 15px 16px; }
-    .label { color: var(--muted); font-size: 0.74rem; letter-spacing: 0.05em; text-transform: uppercase; }
-    .val { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+    .stat-drop { padding: 14px 15px; }
+    .label { color: var(--muted); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; }
+    .val { font-size: 1.32rem; font-weight: 700; margin-top: 4px; }
 
     .card { padding: 18px; margin-bottom: 16px; }
     .card-head {
@@ -180,8 +175,19 @@
       margin-bottom: 12px;
     }
 
+    .search-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .search-bar input {
+      flex: 1;
+      min-width: 180px;
+    }
+
     #tv-chart { height: 340px; width: 100%; border-radius: 18px; overflow: hidden; }
-    #equityCanvas { width: 100%; height: 150px; display: block; }
+    #equityCanvas { width: 100%; height: 145px; display: block; }
 
     .form-grid {
       display: grid;
@@ -190,9 +196,18 @@
       margin-top: 10px;
     }
     .form-grid textarea { grid-column: 1 / -1; min-height: 68px; resize: vertical; }
+    .hint-box {
+      grid-column: 1 / -1;
+      font-size: 0.82rem;
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.09);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px;
+      padding: 9px 12px;
+    }
 
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; min-width: 660px; }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
     th, td {
       text-align: left;
       padding: 11px 10px;
@@ -214,7 +229,6 @@
     .badge.win { background: rgba(52, 211, 153, 0.2); color: var(--win); }
     .badge.loss { background: rgba(251, 113, 133, 0.2); color: var(--loss); }
 
-    /* Modals */
     .backdrop {
       position: fixed;
       inset: 0;
@@ -284,7 +298,7 @@
     <div id="authMsg" class="msg"></div>
   </div>
 
-  <!-- Profile & Wallpaper Setup Modal (Shown right after registration or when tapping avatar) -->
+  <!-- Profile & Wallpaper Modal -->
   <div id="profileModal" class="backdrop hidden">
     <div class="modal-box glass">
       <h3 style="margin-top:0;">Set Your Trader Profile & Wallpaper</h3>
@@ -339,34 +353,25 @@
       </div>
     </div>
 
-    <!-- 6-Metric Portfolio KPI Strip -->
+    <!-- Portfolio KPI Strip (Includes Net Pips) -->
     <div class="stats">
       <div class="stat-drop glass"><div class="label">Total Trades</div><div id="sTotal" class="val">0</div></div>
       <div class="stat-drop glass"><div class="label">Win Rate</div><div id="sWinRate" class="val">0.0%</div></div>
       <div class="stat-drop glass"><div class="label">Net Return</div><div id="sNetR" class="val">0.0R</div></div>
+      <div class="stat-drop glass"><div class="label">Net Pips</div><div id="sNetPips" class="val">0.0</div></div>
       <div class="stat-drop glass"><div class="label">Profit Factor</div><div id="sPF" class="val">0.00</div></div>
-      <div class="stat-drop glass"><div class="label">Avg Winner</div><div id="sAvgWin" class="val">0.0R</div></div>
       <div class="stat-drop glass"><div class="label">Best Pair</div><div id="sBestPair" class="val">—</div></div>
     </div>
 
-    <!-- Comprehensive Trade Journal Form -->
+    <!-- Trade Journal Form (Any Pair + Auto/Manual Pips + Profit/Loss RR) -->
     <div id="addTradeCard" class="card glass hidden">
       <div class="card-head">
         <strong>Log Trade Execution</strong>
-        <span style="color:var(--muted);font-size:0.8rem;">All fields save to your account</span>
+        <span style="color:var(--muted);font-size:0.8rem;">Type any pair & auto-calculate pips</span>
       </div>
       <form id="tradeForm" class="form-grid">
         <input id="tDate" type="date" required />
-        <select id="tPair">
-          <option value="XAUUSD">XAUUSD (Gold)</option>
-          <option value="EURUSD">EURUSD</option>
-          <option value="GBPUSD">GBPUSD</option>
-          <option value="USDJPY">USDJPY</option>
-          <option value="GBPJPY">GBPJPY</option>
-          <option value="AUDCHF">AUDCHF</option>
-          <option value="BTCUSD">BTCUSD</option>
-          <option value="NAS100">NAS100</option>
-        </select>
+        <input id="tPair" type="text" placeholder="Any Pair (e.g. XAUUSD, EURJPY, AUDCHF, US30)" required />
         <select id="tSide">
           <option value="Buy">Buy (Long)</option>
           <option value="Sell">Sell (Short)</option>
@@ -378,17 +383,22 @@
           <option value="Asian">Asian Session</option>
         </select>
         <select id="tOutcome">
-          <option value="WIN">Closed in Profit (+RR)</option>
-          <option value="LOSS">Closed in Loss (-RR)</option>
+          <option value="WIN">Closed in Profit (+RR / +Pips)</option>
+          <option value="LOSS">Closed in Loss (-RR / -Pips)</option>
         </select>
         <input id="tR" type="number" step="0.1" min="0.1" placeholder="RR Size (e.g. 2.5 or 1)" required />
+        <input id="tEntry" type="number" step="any" placeholder="Entry Price (auto pips)" />
+        <input id="tExit" type="number" step="any" placeholder="Exit Price (auto pips)" />
+        <input id="tPips" type="number" step="0.1" min="0" placeholder="Pips (auto or manual)" />
         <input id="tRiskPct" type="number" step="0.1" min="0.1" placeholder="Risk % (e.g. 1.0)" />
-        <input id="tEntry" type="text" placeholder="Entry Price (optional)" />
         <input id="tSL" type="text" placeholder="Stop Loss (optional)" />
         <input id="tTP" type="text" placeholder="Take Profit (optional)" />
         <input id="tSetup" type="text" placeholder="Setup (e.g. CRT + 5m FVG Sweep)" required />
         <input id="tChartUrl" type="url" placeholder="TradingView Snapshot Link (optional)" />
         <textarea id="tNotes" placeholder="HTF Bias, liquidity sweep confirmation, psychology & execution review..."></textarea>
+        <div id="pipPreviewHint" class="hint-box">
+          Pip Calculator: Enter Entry & Exit prices (or type Pips directly). Standard FX = 0.0001, JPY = 0.01, Gold/XAU = 0.1, Crypto/Indices = 1.0.
+        </div>
         <button type="submit" class="primary">Save to Journal</button>
       </form>
     </div>
@@ -399,41 +409,43 @@
         <strong>Cumulative Performance Curve (R)</strong>
         <span id="streakBadge" style="color:var(--muted);font-size:0.84rem;">Streak: 0</span>
       </div>
-      <canvas id="equityCanvas" width="900" height="150"></canvas>
+      <canvas id="equityCanvas" width="900" height="145"></canvas>
     </div>
 
-    <!-- Live Market Chart -->
+    <!-- Searchable Live Market Chart (Any Pair) -->
     <div class="card glass">
       <div class="card-head">
-        <strong>Live Market Terminal</strong>
-        <div id="chartPairs" style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="pill-btn active" data-sym="OANDA:XAUUSD">XAUUSD</button>
-          <button class="pill-btn" data-sym="OANDA:EURUSD">EURUSD</button>
-          <button class="pill-btn" data-sym="OANDA:GBPUSD">GBPUSD</button>
-          <button class="pill-btn" data-sym="BITSTAMP:BTCUSD">BTCUSD</button>
-        </div>
+        <strong>Live Market Terminal (Search Any Pair)</strong>
+      </div>
+      <div class="search-bar">
+        <input id="pairSearchInput" type="text" placeholder="Search any pair (e.g. XAUUSD, EURJPY, USDCHF, ETHUSD, US30)..." />
+        <button id="searchPairBtn" class="primary">Load Chart</button>
+      </div>
+      <div id="chartPairs" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button class="pill-btn active" data-sym="OANDA:XAUUSD">XAUUSD</button>
+        <button class="pill-btn" data-sym="OANDA:EURUSD">EURUSD</button>
+        <button class="pill-btn" data-sym="OANDA:GBPUSD">GBPUSD</button>
+        <button class="pill-btn" data-sym="OANDA:USDJPY">USDJPY</button>
+        <button class="pill-btn" data-sym="BITSTAMP:BTCUSD">BTCUSD</button>
       </div>
       <div id="tv-chart"></div>
     </div>
 
-    <!-- Filterable Journal Table -->
+    <!-- Searchable & Filterable Journal Table -->
     <div class="card glass">
       <div class="card-head">
         <strong>Execution Journal <span style="color:var(--muted);font-size:0.8rem;">(Tap any row to inspect)</span></strong>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <select id="filterPair">
-            <option value="ALL">All Pairs</option>
-            <option value="XAUUSD">XAUUSD</option>
-            <option value="EURUSD">EURUSD</option>
-            <option value="GBPUSD">GBPUSD</option>
-            <option value="BTCUSD">BTCUSD</option>
-          </select>
-          <select id="filterOutcome">
-            <option value="ALL">All Outcomes</option>
-            <option value="WIN">Profits (+RR)</option>
-            <option value="LOSS">Losses (-RR)</option>
-          </select>
-        </div>
+      </div>
+      <div class="search-bar">
+        <input id="journalSearchInput" type="text" placeholder="Search logged trades by pair, setup, session, or notes..." />
+        <select id="filterPair">
+          <option value="ALL">All Pairs</option>
+        </select>
+        <select id="filterOutcome">
+          <option value="ALL">All Outcomes</option>
+          <option value="WIN">Profits (+)</option>
+          <option value="LOSS">Losses (-)</option>
+        </select>
       </div>
       <div class="table-wrap">
         <table>
@@ -444,6 +456,7 @@
               <th>Session</th>
               <th>Side</th>
               <th>Setup</th>
+              <th>Pips</th>
               <th>Outcome / RR</th>
             </tr>
           </thead>
@@ -494,6 +507,51 @@
       authMsg.className = isError ? "msg err" : "msg";
     }
 
+    function getPipSize(pairStr) {
+      const clean = String(pairStr || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!clean) return 0.0001;
+      if (clean.includes("JPY")) return 0.01;
+      if (clean.includes("XAU") || clean.includes("GOLD")) return 0.1;
+      if (clean.includes("BTC") || clean.includes("ETH") || clean.includes("NAS") || clean.includes("US30") || clean.includes("SPX")) {
+        return 1.0;
+      }
+      return 0.0001;
+    }
+
+    function calculateAutoPips() {
+      const pair = document.getElementById("tPair").value.trim().toUpperCase();
+      const side = document.getElementById("tSide").value;
+      const entry = parseFloat(document.getElementById("tEntry").value);
+      const exit = parseFloat(document.getElementById("tExit").value);
+      const pipSize = getPipSize(pair);
+
+      if (!isNaN(entry) && !isNaN(exit) && pipSize > 0) {
+        const diff = side === "Buy" ? exit - entry : entry - exit;
+        const pips = Number((diff / pipSize).toFixed(1));
+        document.getElementById("tPips").value = String(Math.abs(pips));
+        document.getElementById("pipPreviewHint").textContent =
+          `Auto-calculated from ${pair} (${side}): ${pips > 0 ? "+" : ""}${pips} pips (pip step: ${pipSize})`;
+      }
+    }
+
+    ["tPair", "tSide", "tEntry", "tExit"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", calculateAutoPips);
+      document.getElementById(id).addEventListener("change", calculateAutoPips);
+    });
+
+    function resolveTradingViewSymbol(rawInput) {
+      const cleaned = String(rawInput || "").trim().toUpperCase().replace(/\s+/g, "");
+      if (!cleaned) return "OANDA:XAUUSD";
+      if (cleaned.includes(":")) return cleaned;
+      if (cleaned.includes("BTC") || cleaned.includes("ETH") || cleaned.includes("SOL")) {
+        return `BITSTAMP:${cleaned}`;
+      }
+      if (cleaned.includes("NAS") || cleaned.includes("US30") || cleaned.includes("SPX")) {
+        return `CAPITALCOM:${cleaned}`;
+      }
+      return `OANDA:${cleaned}`;
+    }
+
     function applyUserVisuals(user) {
       const avatar = user.avatarUrl || DEFAULT_AVATAR;
       document.getElementById("topAvatar").src = avatar;
@@ -506,7 +564,6 @@
       }
     }
 
-    // Compress uploaded photo so it stores fast and renders crisp as wallpaper
     function compressImage(file) {
       return new Promise((resolve) => {
         const reader = new FileReader();
@@ -725,6 +782,21 @@
       });
     }
 
+    document.getElementById("searchPairBtn").onclick = () => {
+      const query = document.getElementById("pairSearchInput").value.trim().toUpperCase();
+      if (!query) return;
+      const sym = resolveTradingViewSymbol(query);
+      document.querySelectorAll("#chartPairs button").forEach((b) => b.classList.remove("active"));
+      loadChart(sym);
+    };
+
+    document.getElementById("pairSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("searchPairBtn").click();
+      }
+    });
+
     document.getElementById("chartPairs").addEventListener("click", (e) => {
       if (e.target.tagName !== "BUTTON") return;
       document.querySelectorAll("#chartPairs button").forEach((b) => b.classList.remove("active"));
@@ -738,20 +810,34 @@
 
     document.getElementById("tradeForm").onsubmit = async (e) => {
       e.preventDefault();
+      const pair = document.getElementById("tPair").value.trim().toUpperCase();
       const outcome = document.getElementById("tOutcome").value;
-      const mag = Math.abs(parseFloat(document.getElementById("tR").value));
-      const signedR = outcome === "LOSS" ? -mag : mag;
+      const magR = Math.abs(parseFloat(document.getElementById("tR").value));
+      const signedR = outcome === "LOSS" ? -magR : magR;
+
+      // Auto-calc pips from entry/exit if provided, otherwise use manual pips input
+      let absPips = Math.abs(parseFloat(document.getElementById("tPips").value) || 0);
+      const entryVal = parseFloat(document.getElementById("tEntry").value);
+      const exitVal = parseFloat(document.getElementById("tExit").value);
+      const side = document.getElementById("tSide").value;
+      if (!absPips && !isNaN(entryVal) && !isNaN(exitVal)) {
+        const diff = side === "Buy" ? exitVal - entryVal : entryVal - exitVal;
+        absPips = Math.abs(Number((diff / getPipSize(pair)).toFixed(1)));
+      }
+      const signedPips = outcome === "LOSS" ? -absPips : absPips;
 
       trades.unshift({
         id: Date.now(),
         date: document.getElementById("tDate").value,
-        pair: document.getElementById("tPair").value,
-        side: document.getElementById("tSide").value,
+        pair,
+        side,
         session: document.getElementById("tSession").value,
         outcome,
         r: signedR,
+        pips: signedPips,
         riskPct: document.getElementById("tRiskPct").value || "1.0",
         entry: document.getElementById("tEntry").value.trim(),
+        exit: document.getElementById("tExit").value.trim(),
         sl: document.getElementById("tSL").value.trim(),
         tp: document.getElementById("tTP").value.trim(),
         setup: document.getElementById("tSetup").value.trim(),
@@ -760,6 +846,8 @@
       });
 
       e.target.reset();
+      document.getElementById("pipPreviewHint").textContent =
+        "Pip Calculator: Enter Entry & Exit prices (or type Pips directly). Standard FX = 0.0001, JPY = 0.01, Gold/XAU = 0.1, Crypto/Indices = 1.0.";
       document.getElementById("addTradeCard").classList.add("hidden");
       renderTrades();
       await syncTradesToServer();
@@ -774,13 +862,12 @@
 
       const chronological = [...trades].reverse();
       let running = 0;
-      const points = [0, ...chronological.map((t) => (running += Number(t.r)))];
+      const points = [0, ...chronological.map((t) => (running += Number(t.r || 0)))];
 
       const minVal = Math.min(0, ...points);
       const maxVal = Math.max(1, ...points);
       const span = maxVal - minVal || 1;
 
-      // Baseline 0R
       const zeroY = h - 20 - ((0 - minVal) / span) * (h - 40);
       ctx.strokeStyle = "rgba(255,255,255,0.16)";
       ctx.setLineDash([5, 5]);
@@ -807,9 +894,17 @@
     function openTradeDetail(t) {
       selectedTradeId = t.id;
       const isWin = t.r > 0;
-      document.getElementById("mdTitle").textContent = `${t.pair} (${t.side}) • ${isWin ? "+" : ""}${t.r}R`;
-      document.getElementById("mdMeta").textContent = `${t.date} • ${t.session || "London"} • Risk ${t.riskPct || "1.0"}% • ${t.setup}`;
-      const levels = [t.entry && `Entry: ${t.entry}`, t.sl && `SL: ${t.sl}`, t.tp && `TP: ${t.tp}`].filter(Boolean);
+      const pips = Number(t.pips || 0);
+      document.getElementById("mdTitle").textContent =
+        `${t.pair} (${t.side}) • ${isWin ? "+" : ""}${t.r}R (${pips > 0 ? "+" : ""}${pips} pips)`;
+      document.getElementById("mdMeta").textContent =
+        `${t.date} • ${t.session || "London"} • Risk ${t.riskPct || "1.0"}% • ${t.setup}`;
+      const levels = [
+        t.entry && `Entry: ${t.entry}`,
+        t.exit && `Exit: ${t.exit}`,
+        t.sl && `SL: ${t.sl}`,
+        t.tp && `TP: ${t.tp}`
+      ].filter(Boolean);
       document.getElementById("mdLevels").textContent = levels.length ? levels.join("  |  ") : "";
       document.getElementById("mdNotes").textContent = t.notes || "No execution notes recorded.";
       document.getElementById("mdImageBox").innerHTML = t.chartUrl
@@ -830,10 +925,25 @@
       await syncTradesToServer();
     };
 
-    document.getElementById("filterPair").onchange = renderTrades;
-    document.getElementById("filterOutcome").onchange = renderTrades;
+    function refreshPairFilterOptions() {
+      const select = document.getElementById("filterPair");
+      const currentVal = select.value;
+      const uniquePairs = [...new Set(trades.map((t) => t.pair).filter(Boolean))].sort();
+      select.innerHTML = `<option value="ALL">All Pairs</option>` +
+        uniquePairs.map((p) => `<option value="${p}">${p}</option>`).join("");
+      if ([...select.options].some((o) => o.value === currentVal)) {
+        select.value = currentVal;
+      }
+    }
+
+    ["journalSearchInput", "filterPair", "filterOutcome"].forEach((id) => {
+      document.getElementById(id).addEventListener("input", renderTrades);
+      document.getElementById(id).addEventListener("change", renderTrades);
+    });
 
     function renderTrades() {
+      refreshPairFilterOptions();
+
       const total = trades.length;
       const wins = trades.filter((t) => t.r > 0);
       const losses = trades.filter((t) => t.r < 0);
@@ -841,18 +951,16 @@
       const grossLoss = Math.abs(losses.reduce((acc, t) => acc + t.r, 0));
 
       const winRate = total ? ((wins.length / total) * 100).toFixed(1) : "0.0";
-      const netR = trades.reduce((acc, t) => acc + t.r, 0).toFixed(1);
+      const netR = trades.reduce((acc, t) => acc + Number(t.r || 0), 0).toFixed(1);
+      const netPips = trades.reduce((acc, t) => acc + Number(t.pips || 0), 0).toFixed(1);
       const pf = grossLoss > 0 ? (grossWin / grossLoss).toFixed(2) : grossWin > 0 ? "∞" : "0.00";
-      const avgWin = wins.length ? (grossWin / wins.length).toFixed(1) : "0.0";
 
-      // Best Pair calculation
       const pairTotals = {};
       trades.forEach((t) => {
-        pairTotals[t.pair] = (pairTotals[t.pair] || 0) + t.r;
+        pairTotals[t.pair] = (pairTotals[t.pair] || 0) + Number(t.r || 0);
       });
       const bestPairEntry = Object.entries(pairTotals).sort((a, b) => b[1] - a[1])[0];
 
-      // Current streak
       let streak = 0;
       for (const t of trades) {
         if (streak === 0) streak = t.r > 0 ? 1 : -1;
@@ -863,23 +971,34 @@
 
       document.getElementById("sTotal").textContent = String(total);
       document.getElementById("sWinRate").textContent = `${winRate}%`;
+
       const netEl = document.getElementById("sNetR");
       netEl.textContent = `${Number(netR) > 0 ? "+" : ""}${netR}R`;
       netEl.style.color = Number(netR) > 0 ? "var(--win)" : Number(netR) < 0 ? "var(--loss)" : "var(--text)";
+
+      const pipsEl = document.getElementById("sNetPips");
+      pipsEl.textContent = `${Number(netPips) > 0 ? "+" : ""}${netPips}`;
+      pipsEl.style.color = Number(netPips) > 0 ? "var(--win)" : Number(netPips) < 0 ? "var(--loss)" : "var(--text)";
+
       document.getElementById("sPF").textContent = pf;
-      document.getElementById("sAvgWin").textContent = `+${avgWin}R`;
       document.getElementById("sBestPair").textContent = bestPairEntry ? bestPairEntry[0] : "—";
       document.getElementById("streakBadge").textContent =
         streak > 0 ? `Streak: +${streak}W` : streak < 0 ? `Streak: ${streak}L` : "Streak: 0";
 
       drawEquityCurve();
 
+      const searchText = document.getElementById("journalSearchInput").value.trim().toLowerCase();
       const fPair = document.getElementById("filterPair").value;
       const fOut = document.getElementById("filterOutcome").value;
+
       const filtered = trades.filter((t) => {
         if (fPair !== "ALL" && t.pair !== fPair) return false;
         if (fOut === "WIN" && t.r <= 0) return false;
         if (fOut === "LOSS" && t.r >= 0) return false;
+        if (searchText) {
+          const hay = `${t.pair} ${t.setup} ${t.session || ""} ${t.notes || ""} ${t.side}`.toLowerCase();
+          if (!hay.includes(searchText)) return false;
+        }
         return true;
       });
 
@@ -887,6 +1006,7 @@
       tbody.innerHTML = "";
       filtered.forEach((t) => {
         const isWin = t.r > 0;
+        const pips = Number(t.pips || 0);
         const tr = document.createElement("tr");
         tr.className = "trade-row";
         tr.innerHTML = `
@@ -895,6 +1015,9 @@
           <td>${t.session || "—"}</td>
           <td>${t.side}</td>
           <td>${t.setup}</td>
+          <td style="color:${pips > 0 ? "var(--win)" : pips < 0 ? "var(--loss)" : "var(--muted)"};font-weight:700;">
+            ${pips > 0 ? "+" : ""}${pips} pips
+          </td>
           <td>
             <span class="badge ${isWin ? "win" : "loss"}">${isWin ? "PROFIT" : "LOSS"}</span>
             <strong style="color:${isWin ? "var(--win)" : "var(--loss)"};">${isWin ? "+" : ""}${t.r}R</strong>
