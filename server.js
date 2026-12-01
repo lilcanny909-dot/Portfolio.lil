@@ -5,22 +5,27 @@ import express from "express";
 import cors from "cors";
 import pino from "pino";
 import makeWASocket, {
+  Browsers,
   DisconnectReason,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   useMultiFileAuthState
 } from "@whiskeysockets/baileys";
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "8mb" }));
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
 const PAIRING_PHONE = "2347084758045";
+const AUTH_DIR = path.resolve("./auth_session_2347084758045");
 const DATA_FILE = path.resolve("./store_data.json");
 
 let sock = null;
 let waReady = false;
 let pairingRequested = false;
+let consecutive405 = 0;
 
 const pendingOtps = new Map();
 
@@ -62,47 +67,77 @@ function generateOtp() {
 }
 
 function createToken(phone) {
-  return crypto.createHmac("sha256", process.env.SESSION_SECRET || "fx-terminal-secret")
+  return crypto
+    .createHmac("sha256", process.env.SESSION_SECRET || "fx-terminal-secret")
     .update(`${phone}:${Date.now()}`)
     .digest("hex");
+}
+
+async function resolveWhatsAppVersion() {
+  try {
+    const webVer = await fetchLatestWaWebVersion({});
+    if (webVer?.isLatest && Array.isArray(webVer.version)) {
+      return webVer.version;
+    }
+  } catch (_) {}
+
+  try {
+    const baileysVer = await fetchLatestBaileysVersion();
+    if (Array.isArray(baileysVer?.version)) {
+      return baileysVer.version;
+    }
+  } catch (_) {}
+
+  return [2, 3000, 1033893291];
 }
 
 async function startWhatsApp() {
   pairingRequested = false;
   waReady = false;
 
-  const { state, saveCreds } = await useMultiFileAuthState("./auth_session_2347084758045");
+  const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+  const version = await resolveWhatsAppVersion();
+  console.log("Initializing WhatsApp socket with WA version:", version.join("."));
 
   sock = makeWASocket({
+    version,
     auth: state,
     logger: pino({ level: "silent" }),
-    browser: ["Ubuntu", "Chrome", "20.0.04"],
-    printQRInTerminal: false
+    browser: Browsers.macOS("Chrome"),
+    printQRInTerminal: false,
+    syncFullHistory: false,
+    markOnlineOnConnect: false
   });
 
   sock.ev.on("creds.update", saveCreds);
 
+  const triggerPairing = async () => {
+    if (sock.authState.creds.registered || pairingRequested) return;
+    pairingRequested = true;
+    try {
+      await new Promise((r) => setTimeout(r, 2000));
+      const code = await sock.requestPairingCode(PAIRING_PHONE);
+      console.log("==================================================");
+      console.log(`WHATSAPP PAIRING CODE (${PAIRING_PHONE}): ${code}`);
+      console.log("WhatsApp -> Linked Devices -> Link with phone number");
+      console.log("==================================================");
+    } catch (err) {
+      pairingRequested = false;
+      console.error("Pairing code request error:", err.message);
+    }
+  };
+
   sock.ev.on("connection.update", async (update) => {
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && !sock.authState.creds.registered && !pairingRequested) {
-      pairingRequested = true;
-      try {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        const code = await sock.requestPairingCode(PAIRING_PHONE);
-        console.log("==========================================");
-        console.log(`WHATSAPP PAIRING CODE (${PAIRING_PHONE}): ${code}`);
-        console.log("Open WhatsApp -> Linked Devices -> Link with phone number");
-        console.log("==========================================");
-      } catch (err) {
-        pairingRequested = false;
-        console.error("Failed to generate pairing code:", err.message);
-      }
+    if (qr || connection === "connecting") {
+      triggerPairing();
     }
 
     if (connection === "open") {
       waReady = true;
       pairingRequested = false;
+      consecutive405 = 0;
       console.log(`WhatsApp connected and ready on +${PAIRING_PHONE}`);
     }
 
@@ -110,9 +145,23 @@ async function startWhatsApp() {
       waReady = false;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
+
+      if (statusCode === 405) {
+        consecutive405 += 1;
+        console.log(`WhatsApp 405 handshake rejection (attempt ${consecutive405}).`);
+        if (consecutive405 >= 3 && !sock.authState.creds.registered) {
+          console.log("Clearing stale unregistered auth session folder...");
+          fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+          consecutive405 = 0;
+        }
+      } else {
+        consecutive405 = 0;
+      }
+
       console.log("WhatsApp connection closed. Status:", statusCode, "| Reconnect:", shouldReconnect);
       if (shouldReconnect) {
-        setTimeout(startWhatsApp, 2500);
+        const delayMs = statusCode === 405 ? 8000 : 3000;
+        setTimeout(startWhatsApp, delayMs);
       }
     }
   });
@@ -141,7 +190,7 @@ app.post("/api/auth/signup", async (req, res) => {
     const jid = `${targetPhone}@s.whatsapp.net`;
 
     await sock.sendMessage(jid, {
-      text: `Your verification OTP is *${otp}*.\nValid for 5 minutes.`
+      text: `Your FX Terminal verification OTP is *${otp}*.\nValid for 5 minutes.`
     });
 
     pendingOtps.set(targetPhone, {
@@ -150,7 +199,9 @@ app.post("/api/auth/signup", async (req, res) => {
       user: {
         phone: targetPhone,
         email: email.trim().toLowerCase(),
-        passwordHash: hashPassword(password)
+        passwordHash: hashPassword(password),
+        displayName: email.split("@")[0],
+        avatarUrl: ""
       }
     });
 
@@ -194,10 +245,17 @@ app.post("/api/auth/verify-otp", (req, res) => {
   saveStore(store);
   pendingOtps.delete(targetPhone);
 
+  const u = store.users[targetPhone];
   return res.json({
     ok: true,
+    isNewProfile: true,
     token,
-    user: { phone: targetPhone, email: record.user.email },
+    user: {
+      phone: u.phone,
+      email: u.email,
+      displayName: u.displayName,
+      avatarUrl: u.avatarUrl || ""
+    },
     trades: store.tradesByUser[targetPhone]
   });
 });
@@ -232,12 +290,17 @@ app.post("/api/auth/login", (req, res) => {
   return res.json({
     ok: true,
     token,
-    user: { phone: matchedUser.phone, email: matchedUser.email },
+    user: {
+      phone: matchedUser.phone,
+      email: matchedUser.email,
+      displayName: matchedUser.displayName || matchedUser.email.split("@")[0],
+      avatarUrl: matchedUser.avatarUrl || ""
+    },
     trades: store.tradesByUser[matchedUser.phone]
   });
 });
 
-// Session restore on reload
+// Restore session on reload
 app.get("/api/session", (req, res) => {
   const auth = req.headers.authorization || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -248,12 +311,43 @@ app.get("/api/session", (req, res) => {
 
   return res.json({
     ok: true,
-    user: { phone: user.phone, email: user.email },
+    user: {
+      phone: user.phone,
+      email: user.email,
+      displayName: user.displayName || user.email.split("@")[0],
+      avatarUrl: user.avatarUrl || ""
+    },
     trades: store.tradesByUser[user.phone] || []
   });
 });
 
-// Save user's trades
+// Update user profile (Display name + Wallpaper Avatar)
+app.put("/api/profile", (req, res) => {
+  const auth = req.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const user = Object.values(store.users).find((u) => u.token === token);
+  if (!user) return res.status(401).json({ error: "Not authenticated" });
+
+  if (typeof req.body.displayName === "string" && req.body.displayName.trim()) {
+    user.displayName = req.body.displayName.trim();
+  }
+  if (typeof req.body.avatarUrl === "string") {
+    user.avatarUrl = req.body.avatarUrl;
+  }
+  saveStore(store);
+
+  return res.json({
+    ok: true,
+    user: {
+      phone: user.phone,
+      email: user.email,
+      displayName: user.displayName,
+      avatarUrl: user.avatarUrl
+    }
+  });
+});
+
+// Sync user's trades
 app.put("/api/trades", (req, res) => {
   const auth = req.headers.authorization || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
