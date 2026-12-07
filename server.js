@@ -11,13 +11,6 @@ import fs from "fs";
 import crypto from "crypto";
 import { fileURLToPath } from "url";
 import express from "express";
-import pino from "pino";
-import makeWASocket, {
-  useMultiFileAuthState,
-  fetchLatestBaileysVersion,
-  DisconnectReason,
-  makeCacheableSignalKeyStore
-} from "@whiskeysockets/baileys";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,14 +27,11 @@ app.use(express.json({ limit: "8mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const PORT = process.env.PORT || 10000;
-const AUTH_DIR = path.join(__dirname, "auth_info");
 const DATA_FILE = path.join(__dirname, "fx_store.json");
-const PAIR_PHONE = (process.env.WA_PAIR_PHONE || "").replace(/\D/g, "");
 const TV_WEBHOOK_SECRET = process.env.TV_WEBHOOK_SECRET || "";
 
 let store = {
   users: [],
-  otps: {},
   sessions: {}
 };
 
@@ -53,7 +43,6 @@ function loadLocalStore() {
       const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
       store = {
         users: Array.isArray(parsed.users) ? parsed.users : [],
-        otps: parsed.otps && typeof parsed.otps === "object" ? parsed.otps : {},
         sessions: parsed.sessions && typeof parsed.sessions === "object" ? parsed.sessions : {}
       };
     }
@@ -75,7 +64,6 @@ async function initStore() {
       if (doc) {
         store = {
           users: Array.isArray(doc.users) ? doc.users : store.users,
-          otps: doc.otps && typeof doc.otps === "object" ? doc.otps : store.otps,
           sessions: doc.sessions && typeof doc.sessions === "object" ? doc.sessions : store.sessions
         };
       }
@@ -97,7 +85,6 @@ async function persistStore() {
         {
           $set: {
             users: store.users,
-            otps: store.otps,
             sessions: store.sessions,
             updatedAt: new Date().toISOString()
           }
@@ -108,19 +95,6 @@ async function persistStore() {
       console.error("[STORE] Mongo save error:", e?.message || e);
     }
   }
-}
-
-function normalizePhoneDigits(raw) {
-  let digits = String(raw || "").replace(/\D/g, "");
-  if (digits.startsWith("0") && digits.length === 11) {
-    digits = "234" + digits.slice(1);
-  }
-  return digits;
-}
-
-function formatWhatsAppJid(rawPhone) {
-  const digits = normalizePhoneDigits(rawPhone);
-  return digits ? `${digits}@s.whatsapp.net` : "";
 }
 
 function hashPassword(password) {
@@ -142,9 +116,9 @@ function sanitizeUser(u) {
   if (!u) return null;
   return {
     id: u.id,
-    phone: u.phone,
     email: u.email,
-    verified: Boolean(u.verified),
+    phone: u.phone || "",
+    verified: true,
     displayName: u.displayName || u.email.split("@")[0],
     avatarUrl: u.avatarUrl || ""
   };
@@ -178,103 +152,13 @@ async function saveUserTrades(userId, newTrades) {
   await persistStore();
 }
 
-let sock = null;
-let socketReady = false;
-let pairingRequested = false;
-let reconnectTimer = null;
-
-async function startWhatsAppSocket() {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-
-  try {
-    fs.mkdirSync(AUTH_DIR, { recursive: true });
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: [2, 3000, 1015901307] }));
-
-    console.log(`[WA] Initializing WhatsApp socket with WA version: ${version.join(".")}`);
-
-    sock = makeWASocket({
-      version,
-      logger: pino({ level: "silent" }),
-      printQRInTerminal: false,
-      browser: ["Ubuntu", "Chrome", "20.0.04"],
-      auth: {
-        creds: state.creds,
-        keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "silent" }))
-      },
-      getMessage: async () => ({ conversation: "" })
-    });
-
-    sock.ev.on("creds.update", async () => {
-      try {
-        await saveCreds();
-      } catch (e) {
-        console.error("[WA] saveCreds warning:", e?.message || e);
-      }
-    });
-
-    sock.ev.on("connection.update", async (update) => {
-      const { connection, lastDisconnect } = update;
-
-      if (connection === "connecting" && !state.creds.registered && !pairingRequested) {
-        if (PAIR_PHONE) {
-          pairingRequested = true;
-          setTimeout(async () => {
-            try {
-              if (sock && !sock.authState.creds.registered) {
-                const code = await sock.requestPairingCode(PAIR_PHONE);
-                console.log(`[WA] WHATSAPP PAIRING CODE (${PAIR_PHONE}): ${code}`);
-              }
-            } catch (e) {
-              pairingRequested = false;
-              console.error("[WA] Pairing code error:", e?.message || e);
-            }
-          }, 2500);
-        } else {
-          console.log("[WA] Tip: Set WA_PAIR_PHONE env var (e.g. 23480...) to print a pairing code.");
-        }
-      }
-
-      if (connection === "open") {
-        socketReady = true;
-        pairingRequested = false;
-        console.log("[WA] WhatsApp connection OPEN & ready for OTPs.");
-      }
-
-      if (connection === "close") {
-        socketReady = false;
-        pairingRequested = false;
-        const statusCode = lastDisconnect?.error?.output?.statusCode;
-        const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-        console.log(`[WA] Connection closed (code ${statusCode}). Reconnect: ${shouldReconnect}`);
-        if (shouldReconnect) {
-          reconnectTimer = setTimeout(() => {
-            startWhatsAppSocket().catch((e) => console.error("[WA] Restart error:", e?.message || e));
-          }, 4000);
-        }
-      }
-    });
-  } catch (err) {
-    socketReady = false;
-    console.error("[WA] Socket init failed:", err?.message || err);
-    reconnectTimer = setTimeout(() => {
-      startWhatsAppSocket().catch(() => {});
-    }, 5000);
-  }
-}
-
+// Instant Sign Up (No OTP)
 app.post("/api/auth/signup", async (req, res) => {
   try {
-    const cleanPhone = normalizePhoneDigits(req.body?.phone);
     const cleanEmail = String(req.body?.email || "").trim().toLowerCase();
+    const cleanPhone = String(req.body?.phone || "").replace(/\D/g, "");
     const password = String(req.body?.password || "");
 
-    if (!cleanPhone || cleanPhone.length < 10) {
-      return res.status(400).json({ error: "Enter a valid WhatsApp number (e.g. 2348012345678)." });
-    }
     if (!cleanEmail || !cleanEmail.includes("@")) {
       return res.status(400).json({ error: "Enter a valid email address." });
     }
@@ -282,86 +166,24 @@ app.post("/api/auth/signup", async (req, res) => {
       return res.status(400).json({ error: "Password must be at least 6 characters." });
     }
 
-    if (!sock || !socketReady || !sock.user) {
-      return res.status(503).json({
-        error: "WhatsApp socket is not connected yet. Link your pairing code first and wait for OPEN."
-      });
+    let user = store.users.find((u) => String(u.email || "").toLowerCase() === cleanEmail);
+    if (user) {
+      return res.status(409).json({ error: "Email already registered. Switch to Log In." });
     }
 
-    const jid = formatWhatsAppJid(cleanPhone);
-    const [waCheck] = await sock.onWhatsApp(jid).catch(() => []);
-    if (!waCheck || !waCheck.exists) {
-      return res.status(400).json({
-        error: `Number ${cleanPhone} is not active on WhatsApp.`
-      });
-    }
-
-    const otp = String(crypto.randomInt(100000, 999999));
-    store.otps[cleanPhone] = {
-      code: otp,
-      expiresAt: Date.now() + 10 * 60 * 1000
+    user = {
+      id: crypto.randomUUID(),
+      email: cleanEmail,
+      phone: cleanPhone,
+      passwordHash: hashPassword(password),
+      verified: true,
+      displayName: cleanEmail.split("@")[0],
+      avatarUrl: "",
+      trades: [],
+      updatedAt: new Date().toISOString()
     };
 
-    let existing = store.users.find(
-      (u) => u.phone === cleanPhone || String(u.email || "").toLowerCase() === cleanEmail
-    );
-    if (!existing) {
-      existing = {
-        id: crypto.randomUUID(),
-        phone: cleanPhone,
-        email: cleanEmail,
-        passwordHash: hashPassword(password),
-        verified: false,
-        displayName: cleanEmail.split("@")[0],
-        avatarUrl: "",
-        trades: [],
-        updatedAt: new Date().toISOString()
-      };
-      store.users.push(existing);
-    } else {
-      existing.phone = cleanPhone;
-      existing.email = cleanEmail;
-      existing.passwordHash = hashPassword(password);
-      existing.updatedAt = new Date().toISOString();
-    }
-
-    await persistStore();
-
-    await sock.sendMessage(waCheck.jid, {
-      text: `Your *FX Liquid Glass* verification OTP is: *${otp}*\nExpires in 10 minutes.`
-    });
-
-    return res.json({
-      ok: true,
-      message: `OTP sent to WhatsApp (${cleanPhone}).`
-    });
-  } catch (err) {
-    console.error("[AUTH] Error sending OTP:", err);
-    return res.status(500).json({
-      error: `Failed to send WhatsApp OTP: ${err?.message || "bad-request"}`
-    });
-  }
-});
-
-app.post("/api/auth/verify-otp", async (req, res) => {
-  try {
-    const cleanPhone = normalizePhoneDigits(req.body?.phone);
-    const code = String(req.body?.otp || "").trim();
-
-    const record = store.otps[cleanPhone];
-    if (!record || Date.now() > record.expiresAt || record.code !== code) {
-      return res.status(400).json({ error: "Invalid or expired OTP." });
-    }
-
-    const user = store.users.find((u) => u.phone === cleanPhone);
-    if (!user) {
-      return res.status(404).json({ error: "Account not found." });
-    }
-
-    user.verified = true;
-    user.updatedAt = new Date().toISOString();
-    delete store.otps[cleanPhone];
-
+    store.users.push(user);
     const token = createSessionToken(user.id);
     await persistStore();
 
@@ -372,26 +194,27 @@ app.post("/api/auth/verify-otp", async (req, res) => {
       trades: user.trades || []
     });
   } catch (err) {
-    console.error("[AUTH] Verify OTP error:", err);
-    return res.status(500).json({ error: "Failed to verify OTP." });
+    console.error("[AUTH] Signup error:", err);
+    return res.status(500).json({ error: "Signup error." });
   }
 });
 
+// Login with Email (or Phone if provided) + Password
 app.post("/api/auth/login", async (req, res) => {
   try {
     const rawId = String(req.body?.identifier || "").trim();
     const password = String(req.body?.password || "");
-    const normalizedPhone = normalizePhoneDigits(rawId);
     const normalizedEmail = rawId.toLowerCase();
+    const normalizedDigits = rawId.replace(/\D/g, "");
 
     const user = store.users.find(
       (u) =>
         String(u.email || "").toLowerCase() === normalizedEmail ||
-        (normalizedPhone && u.phone === normalizedPhone)
+        (normalizedDigits && u.phone && u.phone === normalizedDigits)
     );
 
     if (!user || !verifyPassword(password, user.passwordHash)) {
-      return res.status(401).json({ error: "Invalid credentials." });
+      return res.status(401).json({ error: "Invalid email or password." });
     }
 
     const token = createSessionToken(user.id);
@@ -557,5 +380,4 @@ app.get("*", (req, res) => {
   app.listen(PORT, () => {
     console.log(`Live server listening on port ${PORT}`);
   });
-  await startWhatsAppSocket();
 })();
