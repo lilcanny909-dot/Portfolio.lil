@@ -6,22 +6,25 @@ process.on("unhandledRejection", (reason) => {
   console.error("[GUARD] unhandledRejection:", reason?.message || reason);
 });
 
-const path = require("path");
-const fs = require("fs");
-const crypto = require("crypto");
-const express = require("express");
-const pino = require("pino");
-const {
-  default: makeWASocket,
+import path from "path";
+import fs from "fs";
+import crypto from "crypto";
+import { fileURLToPath } from "url";
+import express from "express";
+import pino from "pino";
+import makeWASocket, {
   useMultiFileAuthState,
   fetchLatestBaileysVersion,
   DisconnectReason,
   makeCacheableSignalKeyStore
-} = require("@whiskeysockets/baileys");
+} from "@whiskeysockets/baileys";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 let MongoClient = null;
 try {
-  ({ MongoClient } = require("mongodb"));
+  ({ MongoClient } = await import("mongodb"));
 } catch (_) {
   MongoClient = null;
 }
@@ -34,14 +37,12 @@ const PORT = process.env.PORT || 10000;
 const AUTH_DIR = path.join(__dirname, "auth_info");
 const DATA_FILE = path.join(__dirname, "fx_store.json");
 const PAIR_PHONE = (process.env.WA_PAIR_PHONE || "").replace(/\D/g, "");
-const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(24).toString("hex");
 const TV_WEBHOOK_SECRET = process.env.TV_WEBHOOK_SECRET || "";
 
-// In-memory store + optional JSON file / MongoDB persistence
 let store = {
-  users: [], // { id, phone, email, passwordHash, verified, displayName, avatarUrl, trades, updatedAt }
-  otps: {},  // phone -> { code, expiresAt }
-  sessions: {} // token -> userId
+  users: [],
+  otps: {},
+  sessions: {}
 };
 
 let dbCollection = null;
@@ -177,7 +178,6 @@ async function saveUserTrades(userId, newTrades) {
   await persistStore();
 }
 
-// WhatsApp Baileys Socket State
 let sock = null;
 let socketReady = false;
 let pairingRequested = false;
@@ -220,14 +220,13 @@ async function startWhatsAppSocket() {
       const { connection, lastDisconnect } = update;
 
       if (connection === "connecting" && !state.creds.registered && !pairingRequested) {
-        const targetPhone = PAIR_PHONE;
-        if (targetPhone) {
+        if (PAIR_PHONE) {
           pairingRequested = true;
           setTimeout(async () => {
             try {
               if (sock && !sock.authState.creds.registered) {
-                const code = await sock.requestPairingCode(targetPhone);
-                console.log(`[WA] WHATSAPP PAIRING CODE (${targetPhone}): ${code}`);
+                const code = await sock.requestPairingCode(PAIR_PHONE);
+                console.log(`[WA] WHATSAPP PAIRING CODE (${PAIR_PHONE}): ${code}`);
               }
             } catch (e) {
               pairingRequested = false;
@@ -235,7 +234,7 @@ async function startWhatsAppSocket() {
             }
           }, 2500);
         } else {
-          console.log("[WA] Tip: Set WA_PAIR_PHONE env var (e.g. 23480...) to auto-request a pairing code on startup.");
+          console.log("[WA] Tip: Set WA_PAIR_PHONE env var (e.g. 23480...) to print a pairing code.");
         }
       }
 
@@ -267,7 +266,6 @@ async function startWhatsAppSocket() {
   }
 }
 
-// Auth Routes
 app.post("/api/auth/signup", async (req, res) => {
   try {
     const cleanPhone = normalizePhoneDigits(req.body?.phone);
@@ -458,7 +456,6 @@ app.put("/api/trades", async (req, res) => {
   }
 });
 
-// Email-matched Webhook Endpoint
 app.post("/api/webhooks/tradingview", async (req, res) => {
   try {
     const {
@@ -551,7 +548,6 @@ app.post("/api/webhooks/tradingview", async (req, res) => {
   }
 });
 
-// Fallback to frontend
 app.get("*", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
